@@ -1,0 +1,78 @@
+# Push a tag like v1.2.3 to make a release: programs, install scripts and images. CONTRIBUTING.md lists the steps.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: The version must be the same everywhere
+        run: tools/version.sh "${GITHUB_REF_NAME#v}"
+      - run: go vet ./... && go test ./...
+      - run: tools/build.sh
+      - name: Publish everything in one step
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          build/donutwall-linux-amd64 build/donutwall-linux-arm64 build/donutwall-linux-arm build/donutwall-windows-amd64.exe
+          build/SHA256SUMS build/install.sh build/install.ps1 THIRD-PARTY.txt
+
+  images:
+    needs: files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { image: donutwall, context: . }
+          - { image: donutwall-screen, context: kiosk }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/the-donut-shop/${{ matrix.image }}:${{ steps.version.outputs.version }}
+            ghcr.io/the-donut-shop/${{ matrix.image }}:latest
+
+  # Everybody must be able to get it, without logging in anywhere.
+  public:
+    needs: [files, images]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Files
+        run: |
+          from=https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME
+          for f in install.sh install.ps1 donutwall-linux-amd64 SHA256SUMS; do curl -fsSLO "$from/$f"; done
+          grep ' donutwall-linux-amd64$' SHA256SUMS | sha256sum -c -
+          chmod +x donutwall-linux-amd64
+          test "v$(./donutwall-linux-amd64 version)" = "$GITHUB_REF_NAME"
+      - name: Images
+        run: |
+          for i in donutwall donutwall-screen; do docker pull "ghcr.io/the-donut-shop/$i:${GITHUB_REF_NAME#v}"; done

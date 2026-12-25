@@ -1,0 +1,20 @@
+{
+  "title": "Donut Wall",
+  "tz": "",
+  "machines": [],
+  "join": true,
+  "panels": [],
+  "ping": ["1.1.1.1", "8.8.8.8"],
+  "router": "auto",
+  "public": false,
+  "alerts": {
+    "bootMinutes": 45,
+    "memory": 93,
+    "cpuTemp": 85,
+    "gpuTemp": 88,
+    "diskWarn": 90,
+    "diskFull": 95,
+    "pingLoss": 20,
+    "ignoreContainers": []
+  }
+}

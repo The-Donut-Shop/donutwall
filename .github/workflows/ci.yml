@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test ${{ runner.os == 'Linux' && '-race' || '' }} ./...
+      - name: The 32-bit programs for older Raspberry Pis count beyond 4 GB as well
+        if: runner.os == 'Linux'
+        run: GOARCH=386 go test ./...
+      - name: Everything that is released must compile
+        if: runner.os == 'Linux'
+        run: tools/build.sh
+      - name: The hub must also compile where there is no collector
+        if: runner.os == 'Linux'
+        run: GOOS=darwin go vet ./...
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - run: npm ci --prefix tools
+      - name: Look at the page with 0 to 16 machines and in every state
+        run: node tools/check.js
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck install/install.sh kiosk/*.sh tools/*.sh
+      - run: docker compose --profile screen config --quiet
+
+  # What the README tells a new user to do, on a fresh machine: start the hub, add this machine to the wall, look at the page.
+  readme-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - run: npm ci --prefix tools
+      - name: Start the hub with an empty volume
+        run: |
+          echo "TZ=Asia/Kolkata" > .env
+          docker compose up -d --build --wait
+          docker logs donutwall-hub
+      - name: Install the collector, as root and then without root rights
+        run: |
+          tools/build.sh
+          tools/try-install.sh
+      - name: The page with a real machine on it
+        run: node tools/shot.js / /tmp/page.png --base http://127.0.0.1:8110 --wait 5000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: page
+          path: /tmp/page.png
+
+  readme-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: tools/build.sh
+        shell: bash
+      - name: Install the collector with Windows PowerShell
+        shell: powershell
+        run: tools/try-install.ps1
+
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t screen kiosk
+      - name: Everything that the scripts need is there
+        run: docker run --rm --entrypoint sh screen -c 'for c in cage seatd chromium curl tini setpriv grim; do command -v $c || exit 1; done; chromium --version'

@@ -1,0 +1,191 @@
+@font-face { font-family: Geist; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+
+/* No animations and no transitions: smooth movement made this page cost 73% of a processor core on a small server instead
+   of 6%. To change colours, put your own values for these names into config/custom.css. */
+:root {
+  --page: #0d0c12; --panel: #17161e; --edge: #24222f; --grid: #292736; --track: #2b2939;
+  --ink: #eeedf3; --ink2: #aeabba; --ink3: #8d899c;
+  --good: #4fc187; --warn: #f2b84b; --crit: #ff5a45;   /* the colours of the machines come from the hub and stay away from these */
+}
+*, ::before, ::after { box-sizing: border-box; }
+* { margin: 0; }
+html { height: 100%; overflow: hidden; background: var(--page); }
+html.screen { cursor: none; }
+body { width: 1366px; height: 768px; overflow: hidden; transform-origin: 0 0; padding: 8px 12px 12px; }
+/* Type sizes: 34 26 24 20 18 16 15 13 12, and 12 only for the labels of axes. */
+body { font: 400 13px/16px Geist, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; }
+canvas, svg { display: block; }
+em, i { font-style: normal; }
+small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink2); }
+
+/* The colour of a machine: --m is set on the element, everything else follows. */
+.mc { --c: var(--m); --own: var(--m); --t: color-mix(in oklab, var(--m) 20%, var(--panel)); }   /* --t: the part of a dial or bar that is not filled */
+.key { display: inline-flex; align-items: center; gap: 7px; min-width: 0; --c: var(--own); }
+.key > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.key::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--c); flex: none; }
+.key.alt::before { background: none; border: 2px solid var(--c); }
+.key.light::before { opacity: .5; }
+.key.plain::before { display: none; }
+.late { color: var(--warn); font-weight: 600; }
+.bad { color: var(--crit); font-weight: 600; }
+.busy, .bold { color: var(--ink); font-weight: 600; }
+.dim { opacity: .4; }
+
+/* ---------- top line ---------- */
+.top { height: 38px; display: flex; align-items: center; gap: 18px; padding: 0 2px; }
+h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+#status { flex: 1; display: flex; align-items: center; gap: 14px; color: var(--ink2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+.pill span { overflow: hidden; text-overflow: ellipsis; line-height: 24px; }
+.pill i { font-size: 13px; line-height: 18px; width: 18px; height: 18px; flex: none; border-radius: 9px; text-align: center; color: var(--page); font-weight: 800; }
+.pill.good i { background: var(--good); }
+.pill.info i { background: var(--ink2); }
+.pill.warn, .pill.crit { line-height: 30px; height: 30px; padding: 0 13px 0 9px; border-radius: 5px; color: var(--page); background: var(--warn); }
+.pill.crit { background: var(--crit); }
+.pill.warn i, .pill.crit i { background: var(--page); color: var(--warn); }
+.pill.crit i { color: var(--crit); }
+#pills { display: flex; align-items: center; gap: 14px; min-width: 0; }
+#words { flex: none; }
+time { display: flex; align-items: baseline; gap: 12px; color: var(--ink2); white-space: nowrap; }
+#clock { font-size: 24px; font-weight: 600; color: var(--ink); }
+
+/* ---------- layout ---------- */
+main { margin-top: 4px; }
+#machines { display: grid; gap: 10px; height: 200px; grid-auto-rows: minmax(0, 1fr); }
+#panels { display: grid; gap: 10px; margin-top: 10px; height: 496px; }
+.column { display: grid; gap: 10px; min-width: 0; }
+.panel { position: relative; min-width: 0; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 15px; }
+h2 { font-size: 16px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.lost main { opacity: .45; }
+
+/* ---------- machine cards ---------- */
+.card { padding: 11px 15px 0; background: color-mix(in oklab, var(--c) 5%, var(--panel)); border-color: color-mix(in oklab, var(--c) 13%, var(--panel)); }
+.card.warn { box-shadow: 0 0 0 2px var(--warn); }   /* a problem on this machine */
+.card.crit { box-shadow: 0 0 0 2px var(--crit); }
+.card header { display: flex; align-items: baseline; gap: 10px; color: var(--ink2); white-space: nowrap; }
+.card h2 { font-size: 20px; line-height: 24px; color: var(--ink); gap: 9px; }
+.card h2::before { width: 11px; height: 11px; }
+.card .model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gauges { display: flex; justify-content: space-between; margin-top: 7px; }
+.g { width: 84px; text-align: center; }
+.g:only-child { margin-inline: auto; }
+.name, .sub { margin-inline: -10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-weight: 600; margin-top: 7px; }
+.sub { color: var(--ink2); min-height: 16px; }
+.sub span + span::before { content: " · "; color: var(--ink2); font-weight: 400; white-space: pre; }
+.fig { height: 104px; display: grid; place-items: center; }
+.dial { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
+.dial svg { width: 100%; height: 100%; }
+.dial circle { fill: none; stroke-width: 8.5; stroke: var(--t, var(--track)); }
+.dial b { position: absolute; font-weight: 600; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: normal; }
+.dial small { margin-left: 2px; }
+.cores { width: 100%; height: 84px; padding: 0 5px; display: flex; gap: var(--gap, 2px); background: color-mix(in oklab, var(--c) 12%, var(--panel)); border-radius: 3px; }
+.cores i { flex: 1; background: var(--c); transform-origin: bottom; transform: scaleY(var(--v, 0)); }
+.cells { display: grid; gap: 3px; }
+.cells:empty { width: 84px; height: 84px; background: color-mix(in oklab, var(--c) 12%, var(--panel)); border-radius: 3px; }
+.cells i { border-radius: 2px; background: color-mix(in oklab, var(--c) 62%, var(--panel)); }
+.cells .wait { background: var(--ink2); }
+.cells .sick { background: var(--warn); }
+.cells .stop { background: var(--t); }
+.off .gauges, .off .foot { visibility: hidden; }
+.off header { opacity: .55; }
+.off::after { content: attr(data-off); position: absolute; inset: 34px 0 0; display: grid; place-items: center; text-align: center; font-size: 24px; line-height: 28px; font-weight: 600; color: var(--ink2); }
+
+.large .g.cpu, .large .g.cpu .dial { width: 104px; }
+.large .g.cpu .dial { height: 104px; }
+.large .g.cpu b { font-size: 34px; }
+.large .g.cpu small { font-size: 16px; }
+.large .g.threads { width: 88px; }
+
+.large[data-columns="4"] .model { visibility: hidden; }
+
+.medium .model { visibility: hidden; flex: 0; margin-left: -10px; }
+.medium header { justify-content: space-between; }
+.medium h2 { font-size: 16px; }
+.medium .gauges { margin-top: 9px; justify-content: space-evenly; }
+.medium .fig { height: 84px; }
+.medium[data-columns="6"] .gauges { justify-content: space-between; }
+.medium[data-columns="6"] .up { display: none; }
+.foot { margin-top: 9px; text-align: center; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.foot span + span::before { content: " "; white-space: pre; }
+.medium .off::after { font-size: 16px; line-height: 22px; padding: 0 40px; }
+
+.small .card { padding: 9px 13px 0; }
+.small header { justify-content: space-between; }
+.small .model { display: none; }
+.small h2 { font-size: 16px; line-height: 20px; gap: 7px; }
+.small h2::before { width: 9px; height: 9px; }
+.small .gauges { display: block; margin-top: 5px; }
+.small .off::after { font-size: 13px; line-height: 18px; inset: 28px 0 0; padding: 0 20px; }
+.small:is([data-columns="6"], [data-columns="7"], [data-columns="8"]) .up { display: none; }
+.small[data-columns="8"] h2 { font-size: 13px; }
+.meter { display: grid; grid-template-columns: 50px minmax(0, 1fr) 35px; align-items: center; column-gap: 6px; height: 18px; white-space: nowrap; }
+.meter span { color: var(--ink2); }
+.meter b { text-align: right; font-weight: 600; }
+.meter.warn { --c: var(--warn); }
+.meter.crit { --c: var(--crit); }
+.meter.warn b { color: var(--warn); }
+.meter.crit b { color: var(--crit); }
+
+/* ---------- panels ---------- */
+.topic { display: grid; grid-template-columns: auto minmax(0, 1fr); }   /* the title, and the note in what is left of the line */
+.topic > * { grid-column: 1 / -1; }
+#machines .topic { grid-template-rows: 20px minmax(0, 1fr); }
+.topic > h2 { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; }
+.note { grid-area: 1 / 2; align-self: center; margin-left: 12px; color: var(--ink2); display: flex; justify-content: flex-end; gap: 12px; white-space: nowrap; }
+h3 { align-self: end; font-size: 13px; line-height: 16px; font-weight: 400; color: var(--ink2); display: flex; justify-content: space-between; white-space: nowrap; }
+.note > span, h3 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+h3 > span + span { flex: none; }
+.block { margin-top: 4px; min-height: 0; min-width: 0; }
+.block canvas { width: 100%; height: 100%; }
+.broken { color: var(--warn); }
+
+/* one line per machine: its name and a few numbers, with their captions above */
+h3.columns, .line { display: grid; grid-template-columns: 38% repeat(var(--columns), minmax(0, 1fr)); }
+h3.columns span + span { text-align: right; }
+.line { height: var(--row); align-items: baseline; align-content: center; line-height: 22px; font-size: var(--figure); }
+.line .key { font-size: 13px; line-height: 16px; }
+.line b { text-align: right; font-weight: 600; white-space: nowrap; }
+
+.bar { height: 7px; border-radius: 3.5px; background: var(--t); overflow: hidden; }
+.bar::after { content: ""; display: block; height: 100%; background: var(--c); border-radius: 3.5px; width: calc(100% * var(--v, 0)); }
+.disks { display: grid; height: 100%; grid-auto-rows: minmax(0, 21px); }
+.disk { display: grid; grid-template-columns: calc(var(--who) + 16px) 50px minmax(0, 1fr) 34px 58px; align-items: center; column-gap: 6px; }
+.disk em { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.disk b { text-align: right; font-weight: 600; }
+.disk .free { text-align: right; color: var(--ink2); white-space: nowrap; }
+.disk.again .key { visibility: hidden; }
+.disk.warn { --c: var(--warn); }
+.disk.crit { --c: var(--crit); }
+.disk.warn b { color: var(--warn); }
+.disk.crit b { color: var(--crit); }
+[data-panel=containers] h3.columns { grid-template-columns: minmax(0, 1fr) 40px 56px; column-gap: 7px; }
+.boxes { display: grid; grid-auto-rows: 27px; padding-top: 3px; }
+.box { display: grid; grid-template-columns: 142px minmax(0, 1fr) 40px 56px; align-items: center; column-gap: 7px; }
+.box em { color: var(--ink2); text-align: right; }
+.box b { font-weight: 600; text-align: right; white-space: nowrap; }
+.box .bar { background: none; }   /* a ranking, not a share: there is no 100% to show */
+.uses { display: grid; grid-auto-rows: 27px; }
+.use { display: grid; grid-template-columns: calc(var(--who) + 16px) minmax(0, 1fr) 34px 100px; align-items: center; column-gap: 7px; }
+.use b { font-weight: 600; text-align: right; }
+.use em { color: var(--ink2); text-align: right; white-space: nowrap; }
+.use.warn { --c: var(--warn); }
+.pie { display: flex; align-items: center; gap: 24px; height: 100%; }
+.pie .dial { width: var(--dial); height: var(--dial); flex: none; }
+.pie .dial circle { stroke-width: 7.1; }
+.pie .dial b { text-align: center; line-height: 22px; }
+.pie .dial small { display: block; line-height: 16px; margin: 0; }
+.legendlist { flex: 1; min-width: 0; }
+.legendlist div { display: flex; justify-content: space-between; gap: 8px; line-height: var(--line); }
+.legendlist b { font-weight: 600; white-space: nowrap; }
+.ping { display: flex; align-items: baseline; gap: 14px; margin-top: 2px; height: 30px; line-height: 30px; white-space: nowrap; }
+.ping b { font-size: 24px; font-weight: 600; font-variant-numeric: normal; }
+.ping b small { margin-left: 4px; }
+.ping > span { color: var(--ink2); margin-left: auto; }
+
+/* ---------- before the first machine ---------- */
+.welcome { display: none; }
+.empty main { display: none; }
+.empty .welcome { display: grid; align-content: center; justify-items: center; gap: 18px; height: 660px; color: var(--ink2); font-size: 16px; line-height: 24px; }
+.welcome h2 { font-size: 24px; line-height: 30px; color: var(--ink); }
+.welcome pre { font: 500 18px/24px ui-monospace, "DejaVu Sans Mono", Consolas, monospace; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 14px 22px; }

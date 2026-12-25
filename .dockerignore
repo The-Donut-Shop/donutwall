@@ -1,0 +1,10 @@
+# only what the hub is built from
+*
+!go.mod
+!go.sum
+!main.go
+!internal
+!web
+!LICENSE
+!THIRD-PARTY.txt
+**/*_test.go

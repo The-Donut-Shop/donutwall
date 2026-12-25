@@ -1,0 +1,42 @@
+# Donutwall. How to start: README.md. Settings: .env (see .env.example) and config/ (see docs/configuration.md).
+# There is no need to change this file.
+name: donutwall
+
+services:
+  hub: # receives the stats, keeps 24 hours of history and serves the page
+    image: ghcr.io/the-donut-shop/donutwall:1.0.0
+    build: .
+    container_name: donutwall-hub
+    restart: unless-stopped
+    network_mode: bridge # the network that Docker has anyway
+    ports:
+      - "${DONUTWALL_BIND:-0.0.0.0}:${DONUTWALL_PORT:-8110}:8110" # IPv4 only: IPv6 addresses can often be reached from the internet
+    environment:
+      TZ: ${TZ:-}
+      DONUTWALL_TOKEN: ${DONUTWALL_TOKEN:-}
+    volumes:
+      - ./config:/config:ro,z
+      - ${DONUTWALL_DATA:-data}:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+
+  screen: # shows the page full screen on the monitor of this machine; off, unless .env says COMPOSE_PROFILES=screen
+    profiles: [screen]
+    image: ghcr.io/the-donut-shop/donutwall-screen:1.0.0
+    build: ./kiosk
+    container_name: donutwall-screen
+    restart: unless-stopped
+    network_mode: host # needed to notice when the monitor is unplugged and plugged back in
+    environment:
+      DONUTWALL_HUB: ${DONUTWALL_HUB:-http://127.0.0.1:${DONUTWALL_PORT:-8110}}
+    devices: ["/dev/dri:/dev/dri"]
+    volumes: ["/run/udev:/run/udev:ro"]
+    shm_size: 256m
+    mem_limit: 1200m
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+
+volumes:
+  data:

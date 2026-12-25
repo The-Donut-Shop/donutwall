@@ -1,0 +1,12 @@
+# yours, not part of the project
+/.env
+/config/*
+!/config/hub.example.json
+/data/
+/docker-compose.override.yml
+
+# made by tools
+/build/
+/donutwall
+*.exe
+node_modules/
